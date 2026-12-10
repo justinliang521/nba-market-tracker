@@ -1,5 +1,5 @@
 window.TRACKER_DATA = {
- "generated_utc": "2026-12-10T19:22:16+00:00",
+ "generated_utc": "2026-12-10T19:22:30+00:00",
  "step1": {
   "counts": {
    "all_priced": 1853,
