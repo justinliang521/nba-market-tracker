@@ -50,7 +50,10 @@ def scheduled_games(days: list[dt.date]) -> list[dict]:
         for event in scoreboard(day):
             if event["status"]["type"]["name"] != "STATUS_SCHEDULED":
                 continue
-            sides = {c["homeAway"]: c["team"]["abbreviation"] for c in event["competitions"][0]["competitors"]}
+            sides = {c["homeAway"]: c.get("team", {}).get("abbreviation")
+                     for c in event["competitions"][0]["competitors"]}
+            if not sides.get("home") or not sides.get("away"):  # All-Star / exhibition: no real team codes
+                continue
             home, away = kalshi_code(sides["home"]), kalshi_code(sides["away"])
             games.append({"day": day, "home": home, "away": away, "key": game_key(day, away, home),
                           "tip": dt.datetime.fromisoformat(event["date"].replace("Z", "+00:00"))})

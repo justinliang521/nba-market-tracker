@@ -6,3 +6,4 @@ data/kalshi_settled_raw.json
 data/logs/
 .env
 data/log/
+data/kalshi_historical_raw.json

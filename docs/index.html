@@ -14,6 +14,7 @@
   main { max-width:760px; margin:0 auto; padding:40px 20px 64px; }
   h1 { font-size:28px; line-height:1.2; margin:0 0 8px; }
   h2 { font-size:19px; margin:44px 0 6px; }
+  h3 { font-size:15px; margin:26px 0 2px; color:var(--muted); }
   p { margin:8px 0; }
   .lede { color:var(--muted); font-size:17px; }
   .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:18px 0; }
@@ -39,12 +40,18 @@
   <h1>Is Kalshi's NBA market well calibrated?</h1>
   <p class="lede">When Kalshi prices an NBA team at 70% to win, does that team win about 70% of the time? And how does Kalshi compare with the sportsbooks on the same games? This page tracks both, using prices recorded 30 minutes before tip-off.</p>
 
-  <h2>Part 1: Kalshi on its own, this season</h2>
+  <h2>Part 1: Kalshi on its own, April 2025 to today</h2>
   <p id="s1-summary"></p>
   <div class="cards" id="s1-cards"></div>
   <svg id="chart" viewBox="0 0 480 380" role="img" aria-label="Calibration chart: favorite price versus actual win rate"></svg>
   <p class="small">Each dot is a group of games sorted by the favorite's price. The bar is the 95% range for the true win rate. A dot on the dashed line means prices matched results.</p>
   <table id="s1-table"><thead><tr><th>Favorite price</th><th>Games</th><th>Mean price</th><th>Won</th><th>95% range</th></tr></thead><tbody></tbody></table>
+
+  <h3>By stage of the season</h3>
+  <table id="stage-table"><thead><tr><th>Stage</th><th>Games</th><th>Brier</th><th>Home won</th><th>Avg home price</th></tr></thead><tbody></tbody></table>
+  <h3>By season</h3>
+  <table id="season-table"><thead><tr><th>Season</th><th>Games</th><th>Brier</th><th>Home won</th><th>Avg home price</th></tr></thead><tbody></tbody></table>
+  <p class="small">Brier scores show their 95% margin after the +/-. Groups with few games have wide margins, so compare them loosely. Playoff games are closer matchups, so a higher Brier score there does not by itself mean worse prices. Kalshi's NBA game markets begin in April 2025, so "2024-25" is the playoffs only.</p>
 
   <h2>Part 2: Kalshi vs sportsbooks (live)</h2>
   <div class="status" id="fwd-status"></div>
@@ -56,7 +63,7 @@
     <li>Prices are the midpoint of Kalshi's best bid and ask for "home team wins", read about 30 minutes before tip-off. Sportsbook prices are the consensus of the books the data feed covers, with the bookmaker's margin removed.</li>
     <li>The score is the Brier score: the average squared gap between the price and what happened (1 if the home team won, else 0). Lower is better; always saying 50% scores 0.25.</li>
     <li>Part 2 compares both prices on the same games with a paired difference, and shows no verdict until 30 games have results. A season is a small sample for ranking two good forecasters, so a "no detectable difference" outcome is the expected, honest answer.</li>
-    <li>Regular-season games only. Prices come from Kalshi's public data and ESPN's public scoreboard.</li>
+    <li>Regular-season, play-in and playoff games; preseason is excluded. Prices come from Kalshi's public data and ESPN's public scoreboard.</li>
     <li>This is measurement, not betting advice. It makes no claim that anyone could profit from these prices.</li>
   </ul>
   <p class="small" id="generated"></p>
@@ -71,12 +78,19 @@ const fill = (tbody, rows) => rows.forEach(r => { const tr = el("tr"); r.forEach
 
 function renderStep1() {
   const s = D.step1.scores;
+  const off = D.step1.bins.filter(b => b.n > 0 && (b.mean_price < b.lo || b.mean_price > b.hi));
+  const gaps = off.length
+    ? ` One gap stands out: ${off.map(b => `favorites priced ${b.bin} averaged ${pct(b.mean_price)} and won ${pct(b.win_rate)} (${b.n} games)`).join("; ")}. With ${D.step1.bins.length} price groups checked, a gap this size can happen by chance, and it ignores fees and how much could actually be traded.`
+    : " No price group falls outside its range.";
   document.getElementById("s1-summary").textContent =
-    `${s.n} regular-season games. Kalshi's prices beat a coin flip by a wide margin, and no price group is far from what actually happened.`;
+    `${s.n} regular-season, play-in and playoff games since April 2025. Kalshi's prices beat a coin flip by a wide margin and track results closely.${gaps}`;
   const cards = [[s.brier.toFixed(4), `Brier score (coin flip: ${s.brier_coin_flip.toFixed(2)})`], [s.log_loss.toFixed(3), "Log loss (coin flip: 0.693)"],
     [pct(s.home_win_rate), `Home team won (avg price ${pct(s.mean_price)})`]];
   cards.forEach(([big, small]) => { const c = el("div", undefined, "card"); c.append(el("b", big), el("span", small)); document.getElementById("s1-cards").append(c); });
   fill(document.querySelector("#s1-table tbody"), D.step1.bins.map(b => [b.bin, b.n, pct(b.mean_price), pct(b.win_rate), `${pct(b.lo, 0)} to ${pct(b.hi, 0)}`]));
+  const groupRow = r => [r.label, r.n, `${r.brier.toFixed(4)} ± ${(1.96 * r.brier_se).toFixed(3)}`, pct(r.home_win_rate), pct(r.mean_price)];
+  fill(document.querySelector("#stage-table tbody"), D.step1.stages.map(groupRow));
+  fill(document.querySelector("#season-table tbody"), D.step1.seasons.map(groupRow));
   drawChart(D.step1.bins);
 }
 

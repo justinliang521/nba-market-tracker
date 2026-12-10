@@ -12,7 +12,8 @@ import math
 from pathlib import Path
 
 DATA = Path(__file__).resolve().parent.parent / "data"
-REGULAR_SEASON = "2"
+# ESPN season types that count as competitive games, in display order. Preseason ("1") is excluded.
+SEGMENTS = {"2": "Regular season", "5": "Play-in", "3": "Playoffs"}
 MAX_MINUTES_BEFORE_TIP = 60
 MAX_SPREAD = 0.10
 Z95 = 1.96
@@ -29,13 +30,34 @@ def load_games() -> list[dict]:
 
 
 def select(games: list[dict]) -> tuple[list[dict], dict[str, int]]:
-    regular = [g for g in games if g["season_type"] == REGULAR_SEASON]
-    stale = [g for g in regular if g["minutes"] > MAX_MINUTES_BEFORE_TIP]
-    wide = [g for g in regular if g["spread"] > MAX_SPREAD]
-    kept = [g for g in regular if g["minutes"] <= MAX_MINUTES_BEFORE_TIP and g["spread"] <= MAX_SPREAD]
-    counts = {"all_priced": len(games), "regular_season": len(regular),
+    competitive = [g for g in games if g["season_type"] in SEGMENTS]
+    stale = [g for g in competitive if g["minutes"] > MAX_MINUTES_BEFORE_TIP]
+    wide = [g for g in competitive if g["spread"] > MAX_SPREAD]
+    kept = [g for g in competitive if g["minutes"] <= MAX_MINUTES_BEFORE_TIP and g["spread"] <= MAX_SPREAD]
+    counts = {"all_priced": len(games), "competitive": len(competitive),
               "dropped_stale": len(stale), "dropped_wide_spread": len(wide), "kept": len(kept)}
     return kept, counts
+
+
+def breakdown(games: list[dict], label_of, order: list[str]) -> list[dict]:
+    """Scores per group (stage or season), skipping groups too small to score."""
+    rows = []
+    for label in order:
+        group = [g for g in games if label_of(g) == label]
+        if len(group) < 2:
+            continue
+        s = scores(group)
+        rows.append({"label": label, "n": s["n"], "brier": s["brier"], "brier_se": s["brier_se"],
+                     "home_win_rate": s["home_win_rate"], "mean_price": s["mean_price"]})
+    return rows
+
+
+def by_stage(games: list[dict]) -> list[dict]:
+    return breakdown(games, lambda g: SEGMENTS[g["season_type"]], list(SEGMENTS.values()))
+
+
+def by_season(games: list[dict]) -> list[dict]:
+    return breakdown(games, lambda g: g["season"], sorted({g["season"] for g in games}))
 
 
 def mean(values: list[float]) -> float:
@@ -83,11 +105,20 @@ def favorite_view(games: list[dict]) -> list[dict]:
     return table
 
 
-def render(counts: dict[str, int], s: dict[str, float], table: list[dict]) -> str:
+def render_breakdown(title: str, rows: list[dict]) -> list[str]:
+    lines = ["", f"## {title}", "", "| Group | Games | Brier | Home won | Avg home price |", "|---|---|---|---|---|"]
+    for r in rows:
+        lines.append(f"| {r['label']} | {r['n']} | {r['brier']:.4f} (+/- {Z95 * r['brier_se']:.3f}) | "
+                     f"{r['home_win_rate']:.1%} | {r['mean_price']:.1%} |")
+    return lines
+
+
+def render(counts: dict[str, int], s: dict[str, float], table: list[dict],
+           stages: list[dict] | None = None, seasons: list[dict] | None = None) -> str:
     diff = s["brier_coin_flip"] - s["brier"]
     lines = [
         "# Step 1: Kalshi NBA game-winner calibration (~30 min before tip-off)", "",
-        f"Games: {counts['kept']} kept of {counts['regular_season']} regular-season priced games "
+        f"Games: {counts['kept']} kept of {counts['competitive']} regular-season, play-in and playoff games "
         f"({counts['dropped_stale']} dropped for stale snapshot, {counts['dropped_wide_spread']} for spread > {MAX_SPREAD}).", "",
         f"- Home team won {s['home_win_rate']:.1%}; Kalshi's average home price was {s['mean_price']:.1%}.",
         f"- Brier score {s['brier']:.4f} (+/- {Z95 * s['brier_se']:.4f} at 95%), lower is better. "
@@ -100,14 +131,16 @@ def render(counts: dict[str, int], s: dict[str, float], table: list[dict]) -> st
         lines.append(f"| {row['bin']} | {row['n']} | {row['mean_price']:.3f} | {row['win_rate']:.3f} | "
                      f"[{row['ci'][0]:.2f}, {row['ci'][1]:.2f}] |")
     lines += ["", "A bin is consistent with good calibration when its mean price sits inside the interval. "
-              "With bins of 30-110 games the intervals are wide: read this as 'no big miscalibration', "
+              "Small bins have wide intervals: read this as 'no big miscalibration', "
               "not as proof of a precise edge either way."]
+    lines += render_breakdown("By stage", stages) if stages else []
+    lines += render_breakdown("By season", seasons) if seasons else []
     return "\n".join(lines) + "\n"
 
 
 def main() -> None:
     kept, counts = select(load_games())
-    report = render(counts, scores(kept), favorite_view(kept))
+    report = render(counts, scores(kept), favorite_view(kept), by_stage(kept), by_season(kept))
     (DATA / "step1_report.md").write_text(report)
     print(report)
 

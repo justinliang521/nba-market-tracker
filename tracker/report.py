@@ -12,7 +12,8 @@ import json
 import math
 from pathlib import Path
 
-from tracker.analyze import Z95, favorite_view, load_games, mean, scores, select, std_err
+from tracker.analyze import (Z95, by_season, by_stage, favorite_view, load_games, mean, scores,
+                             select, std_err)
 from tracker.snapshot import RESULTS, SNAPSHOTS, read_csv
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -77,7 +78,8 @@ def step1_block() -> dict:
     kept, counts = select(load_games())
     bins = [{"bin": b["bin"], "n": b["n"], "mean_price": b["mean_price"], "win_rate": b["win_rate"],
              "lo": b["ci"][0], "hi": b["ci"][1]} for b in favorite_view(kept)]
-    return {"counts": counts, "scores": scores(kept), "bins": bins}
+    return {"counts": counts, "scores": scores(kept), "bins": bins,
+            "stages": by_stage(kept), "seasons": by_season(kept)}
 
 
 def build() -> dict:
