@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+data/candles/
+data/espn/
+data/kalshi_settled_raw.json
+data/logs/
+.env
