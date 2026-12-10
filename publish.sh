@@ -3,7 +3,7 @@
 # then publish to GitHub Pages. Pushes only docs/ and the two public data files, never data/log.
 cd "$(dirname "$0")" || exit 1
 mkdir -p data/logs
-export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 LOG="data/logs/publish-$(date +%Y-%m-%d).log"
 
 abort() { echo "ABORT: $1; nothing published"; exit 1; }
