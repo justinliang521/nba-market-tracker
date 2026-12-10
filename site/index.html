@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Is Kalshi's NBA market well calibrated?</title>
+<style>
+  :root { --ink:#16181d; --muted:#5d6370; --line:#dfe2e8; --bg:#fff; --panel:#f6f7f9; --accent:#1f5fd1; --warn:#a15c00; }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink:#e8eaee; --muted:#9aa1ae; --line:#2c313a; --bg:#111318; --panel:#1a1d24; --accent:#6ea0ff; --warn:#e0a85a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:40px 20px 64px; }
+  h1 { font-size:28px; line-height:1.2; margin:0 0 8px; }
+  h2 { font-size:19px; margin:44px 0 6px; }
+  p { margin:8px 0; }
+  .lede { color:var(--muted); font-size:17px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:18px 0; }
+  .card { background:var(--panel); border-radius:10px; padding:12px 14px; }
+  .card b { display:block; font-size:24px; font-variant-numeric:tabular-nums; }
+  .card span { color:var(--muted); font-size:13px; }
+  svg { width:100%; height:auto; max-width:480px; display:block; margin:14px 0 4px; }
+  svg text { fill:var(--muted); font-size:11px; }
+  .axis { stroke:var(--line); } .diag { stroke:var(--muted); stroke-dasharray:4 4; }
+  .bar { stroke:var(--accent); stroke-width:2; } .dot { fill:var(--accent); }
+  table { border-collapse:collapse; width:100%; font-size:14px; margin:10px 0; font-variant-numeric:tabular-nums; }
+  th, td { text-align:right; padding:6px 8px; border-bottom:1px solid var(--line); }
+  th:first-child, td:first-child { text-align:left; }
+  th { color:var(--muted); font-weight:600; }
+  .status { background:var(--panel); border-left:4px solid var(--warn); border-radius:6px; padding:10px 14px; margin:14px 0; }
+  .status.ok { border-left-color:var(--accent); }
+  .small { color:var(--muted); font-size:13px; }
+  ul { padding-left:20px; } li { margin:4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Is Kalshi's NBA market well calibrated?</h1>
+  <p class="lede">When Kalshi prices an NBA team at 70% to win, does that team win about 70% of the time? And how does Kalshi compare with the sportsbooks on the same games? This page tracks both, using prices recorded 30 minutes before tip-off.</p>
+
+  <h2>Part 1: Kalshi on its own, this season</h2>
+  <p id="s1-summary"></p>
+  <div class="cards" id="s1-cards"></div>
+  <svg id="chart" viewBox="0 0 480 380" role="img" aria-label="Calibration chart: favorite price versus actual win rate"></svg>
+  <p class="small">Each dot is a group of games sorted by the favorite's price. The bar is the 95% range for the true win rate. A dot on the dashed line means prices matched results.</p>
+  <table id="s1-table"><thead><tr><th>Favorite price</th><th>Games</th><th>Mean price</th><th>Won</th><th>95% range</th></tr></thead><tbody></tbody></table>
+
+  <h2>Part 2: Kalshi vs sportsbooks (live)</h2>
+  <div class="status" id="fwd-status"></div>
+  <div id="fwd-result"></div>
+  <table id="fwd-table" hidden><thead><tr><th>Game</th><th>Kalshi</th><th>Books</th><th>Gap</th><th>Home won</th></tr></thead><tbody></tbody></table>
+
+  <h2>How this is measured, and what it can't tell you</h2>
+  <ul>
+    <li>Prices are the midpoint of Kalshi's best bid and ask for "home team wins", read about 30 minutes before tip-off. Sportsbook prices are the consensus of the books the data feed covers, with the bookmaker's margin removed.</li>
+    <li>The score is the Brier score: the average squared gap between the price and what happened (1 if the home team won, else 0). Lower is better; always saying 50% scores 0.25.</li>
+    <li>Part 2 compares both prices on the same games with a paired difference, and shows no verdict until 30 games have results. A season is a small sample for ranking two good forecasters, so a "no detectable difference" outcome is the expected, honest answer.</li>
+    <li>Regular-season games only. Prices come from Kalshi's public data and ESPN's public scoreboard.</li>
+    <li>This is measurement, not betting advice. It makes no claim that anyone could profit from these prices.</li>
+  </ul>
+  <p class="small" id="generated"></p>
+</main>
+<script src="data.js"></script>
+<script>
+const D = window.TRACKER_DATA;
+const pct = (v, d = 1) => (v * 100).toFixed(d) + "%";
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+const svgEl = (tag, attrs) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+const fill = (tbody, rows) => rows.forEach(r => { const tr = el("tr"); r.forEach(c => tr.append(el("td", c))); tbody.append(tr); });
+
+function renderStep1() {
+  const s = D.step1.scores;
+  document.getElementById("s1-summary").textContent =
+    `${s.n} regular-season games. Kalshi's prices beat a coin flip by a wide margin, and no price group is far from what actually happened.`;
+  const cards = [[s.brier.toFixed(4), `Brier score (coin flip: ${s.brier_coin_flip.toFixed(2)})`], [s.log_loss.toFixed(3), "Log loss (coin flip: 0.693)"],
+    [pct(s.home_win_rate), `Home team won (avg price ${pct(s.mean_price)})`]];
+  cards.forEach(([big, small]) => { const c = el("div", undefined, "card"); c.append(el("b", big), el("span", small)); document.getElementById("s1-cards").append(c); });
+  fill(document.querySelector("#s1-table tbody"), D.step1.bins.map(b => [b.bin, b.n, pct(b.mean_price), pct(b.win_rate), `${pct(b.lo, 0)} to ${pct(b.hi, 0)}`]));
+  drawChart(D.step1.bins);
+}
+
+function drawChart(bins) {
+  const svg = document.getElementById("chart"), L = 48, T = 14, W = 410, H = 310, lo = 0.4, hi = 1.0;
+  const x = v => L + (v - lo) / (hi - lo) * W, y = v => T + (1 - (v - lo) / (hi - lo)) * H;
+  for (let t = 0.5; t <= 1.0001; t += 0.1) {
+    svg.append(svgEl("line", { x1: L, x2: L + W, y1: y(t), y2: y(t), class: "axis" }));
+    const lx = svgEl("text", { x: x(t), y: T + H + 16, "text-anchor": "middle" }); lx.textContent = pct(t, 0); svg.append(lx);
+    const ly = svgEl("text", { x: L - 6, y: y(t) + 4, "text-anchor": "end" }); ly.textContent = pct(t, 0); svg.append(ly);
+  }
+  svg.append(svgEl("line", { x1: x(0.5), y1: y(0.5), x2: x(1), y2: y(1), class: "diag" }));
+  const xt = svgEl("text", { x: L + W / 2, y: T + H + 34, "text-anchor": "middle" }); xt.textContent = "Favorite's price"; svg.append(xt);
+  const yt = svgEl("text", { x: 12, y: T + H / 2, "text-anchor": "middle", transform: `rotate(-90 12 ${T + H / 2})` }); yt.textContent = "Share that won"; svg.append(yt);
+  bins.filter(b => b.n > 0).forEach(b => {
+    svg.append(svgEl("line", { x1: x(b.mean_price), x2: x(b.mean_price), y1: y(Math.min(b.hi, hi)), y2: y(b.lo), class: "bar" }));
+    svg.append(svgEl("circle", { cx: x(b.mean_price), cy: y(b.win_rate), r: 4.5, class: "dot" }));
+    const n = svgEl("text", { x: x(b.mean_price) + 9, y: y(b.win_rate) + 4 }); n.textContent = `n=${b.n}`; svg.append(n);
+  });
+}
+
+function verdict(f) {
+  const d = f.paired_diff, ci = f.paired_diff_ci;
+  if (Math.abs(d) <= ci) return `No detectable difference: Kalshi's score minus the books' is ${d.toFixed(4)} give or take ${ci.toFixed(4)}.`;
+  return d > 0 ? `The books were closer to the results by ${d.toFixed(4)} Brier points (give or take ${ci.toFixed(4)}).`
+               : `Kalshi was closer to the results by ${(-d).toFixed(4)} Brier points (give or take ${ci.toFixed(4)}).`;
+}
+
+function renderForward() {
+  const f = D.forward, box = document.getElementById("fwd-status"), out = document.getElementById("fwd-result");
+  if (f.ready) {
+    box.classList.add("ok");
+    box.textContent = `${f.n} games with results. ${verdict(f)}`;
+    const cards = el("div", undefined, "cards");
+    [[f.kalshi_brier.toFixed(4), "Kalshi Brier"], [f.books_brier.toFixed(4), "Sportsbooks Brier"], [pct(f.mean_abs_gap), "Average gap between the two"]]
+      .forEach(([big, small]) => { const c = el("div", undefined, "card"); c.append(el("b", big), el("span", small)); cards.append(c); });
+    out.append(cards);
+  } else {
+    box.textContent = `Collecting data. ${f.n} of ${f.min_games} games have results so far (${f.logged_games} logged). No comparison is shown until there are enough games to mean something.`;
+  }
+  if (f.recent.length) {
+    document.getElementById("fwd-table").hidden = false;
+    fill(document.querySelector("#fwd-table tbody"), f.recent.map(g => [`${g.day}  ${g.away} @ ${g.home}`, pct(g.kalshi, 0), pct(g.books, 0),
+      (g.gap > 0 ? "+" : "") + (g.gap * 100).toFixed(1), g.home_won === null ? "pending" : (g.home_won ? "yes" : "no")]));
+  }
+}
+
+renderStep1();
+renderForward();
+document.getElementById("generated").textContent = `Data updated ${D.generated_utc.replace("T", " ").replace("+00:00", " UTC")}.`;
+</script>
+</body>
+</html>
