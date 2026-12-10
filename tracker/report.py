@@ -16,9 +16,12 @@ from tracker.analyze import Z95, favorite_view, load_games, mean, scores, select
 from tracker.snapshot import RESULTS, SNAPSHOTS, read_csv
 
 ROOT = Path(__file__).resolve().parent.parent
-SITE = ROOT / "site"
+SITE = ROOT / "docs"  # GitHub Pages serves this folder
 MIN_GAMES_FOR_COMPARISON = 30
 RECENT_GAMES = 15
+# Per-game sportsbook prices stay off the public page until SportsGameOdds' terms are confirmed
+# to allow showing them; the aggregate scores are derived analysis and are fine.
+SHOW_PER_GAME_BOOK_PRICES = False
 COMPARISON_STAGE = "pre"
 
 
@@ -79,7 +82,8 @@ def step1_block() -> dict:
 
 def build() -> dict:
     rows = forward_rows(read_csv(SNAPSHOTS), read_csv(RESULTS))
-    forward = comparison(rows) | {"logged_games": len(rows), "recent": recent_games(rows)}
+    recent = recent_games(rows) if SHOW_PER_GAME_BOOK_PRICES else []
+    forward = comparison(rows) | {"logged_games": len(rows), "recent": recent}
     return clean({"generated_utc": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
                   "step1": step1_block(), "forward": forward})
 

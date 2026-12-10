@@ -18,8 +18,9 @@ from tracker.feeds import (NEW_YORK, FeedError, final_games, kalshi_home_quote, 
                            open_kalshi_markets, scheduled_games, sportsbook_views)
 
 ROOT = Path(__file__).resolve().parent.parent
-SNAPSHOTS = ROOT / "data" / "snapshots.csv"
-RESULTS = ROOT / "data" / "results.csv"
+LOG_DIR = ROOT / "data" / "log"  # its own local-only git repo: raw sportsbook-derived rows stay private
+SNAPSHOTS = LOG_DIR / "snapshots.csv"
+RESULTS = LOG_DIR / "results.csv"
 STAGE_WINDOWS = {"early": (140, 190), "pre": (15, 35)}  # minutes before tip, inclusive
 MAX_BOOK_AGE_MIN = 20
 RESULT_DELAY = dt.timedelta(hours=3)
@@ -140,9 +141,9 @@ def collect_results(snapshots: list[dict], results: list[dict], now: dt.datetime
 
 def commit_logs(snapshot_count: int, result_count: int) -> None:
     message = f"chore: log {snapshot_count} snapshots, {result_count} results"
-    steps = [["git", "add", "data/snapshots.csv", "data/results.csv"], ["git", "commit", "-q", "-m", message]]
+    steps = [["git", "add", SNAPSHOTS.name, RESULTS.name], ["git", "commit", "-q", "-m", message]]
     for step in steps:
-        done = subprocess.run(step, cwd=ROOT, capture_output=True, text=True)
+        done = subprocess.run(step, cwd=LOG_DIR, capture_output=True, text=True)
         if done.returncode != 0:
             log(f"git step failed ({step[1]}): {done.stderr.strip()[:200]}")
             return

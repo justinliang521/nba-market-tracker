@@ -5,3 +5,4 @@ data/espn/
 data/kalshi_settled_raw.json
 data/logs/
 .env
+data/log/

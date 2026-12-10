@@ -13,7 +13,7 @@ from tracker.collect import (ESPN_URL, KALSHI, SERIES, get_json, kalshi_code,
                              parse_espn_event, parse_event_ticker, to_float)
 
 SGO_URL = "https://api.sportsgameodds.com/v2/events"
-ENV_FILE = Path(os.environ.get("NBA_TRACKER_ENV", "/Users/justin/prop-picker/.env"))
+ENV_FILE = Path(os.environ.get("NBA_TRACKER_ENV", Path.home() / "prop-picker" / ".env"))
 NEW_YORK = ZoneInfo("America/New_York")
 HOME_ODD = "points-home-game-ml-home"
 AWAY_ODD = "points-away-game-ml-away"
